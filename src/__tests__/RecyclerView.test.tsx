@@ -436,6 +436,34 @@ describe("RecyclerView", () => {
       "../recyclerview/utils/measureLayout"
     ) as { measureItemLayout: jest.Mock };
 
+    it("does not run a queued autoscroll after scrollToIndex starts", () => {
+      const data = Array.from({ length: 20 }, (_, i) => i);
+      const { result, ref } = renderChatList(data);
+
+      const scrollToEndSpy = jest.fn();
+      const nativeScrollRef = ref.current?.getNativeScrollRef() as any;
+      expect(nativeScrollRef).toBeTruthy();
+      nativeScrollRef.scrollToEnd = scrollToEndSpy;
+
+      scrollTo(result, 1101);
+      result.act(() => jest.runAllTimers());
+      scrollToEndSpy.mockClear();
+
+      // Replacing the data array queues autoscroll while offset projection is
+      // enabled. Starting scrollToIndex before the next frame must cancel it.
+      result.setProps({ data: [...data] });
+      result.act(() => {
+        ref.current?.scrollToIndex({
+          index: 5,
+          animated: false,
+          viewPosition: 0.5,
+        });
+      });
+      result.act(() => jest.advanceTimersByTime(16));
+
+      expect(scrollToEndSpy).not.toHaveBeenCalled();
+    });
+
     it("does not fire scrollToEnd from the autoscroll path while scrollToIndex is in flight", () => {
       const data = Array.from({ length: 20 }, (_, i) => i);
       const { result, ref } = renderChatList(data);

@@ -152,6 +152,9 @@ export function useBoundDetection<T>(
     if (pendingAutoscrollToBottom.current) {
       pendingAutoscrollToBottom.current = false;
       requestAnimationFrame(() => {
+        if (!recyclerViewManager.isOffsetProjectionEnabled) {
+          return;
+        }
         const shouldAnimate =
           recyclerViewManager.props.maintainVisibleContentPosition
             ?.animateAutoScrollToBottom ?? true;
