@@ -176,6 +176,25 @@ export class RecyclerViewManager<T> {
     return this.layoutManager.getWindowsSize();
   }
 
+  getAdjustmentMargin() {
+    if (
+      this.getDataLength() === 0 ||
+      !this.propsRef.maintainVisibleContentPosition?.startRenderingFromBottom ||
+      !this.hasLayout()
+    ) {
+      return 0;
+    }
+
+    const windowSize = this.propsRef.horizontal
+      ? this.getWindowSize().width
+      : this.getWindowSize().height;
+    const childContainerSize = this.propsRef.horizontal
+      ? this.getChildContainerDimensions().width
+      : this.getChildContainerDimensions().height;
+
+    return Math.max(0, windowSize - childContainerSize - this.firstItemOffset);
+  }
+
   // Includes first item offset correction
   getLastScrollOffset() {
     return this.engagedIndicesTracker.scrollOffset;

@@ -514,4 +514,59 @@ describe("RecyclerView", () => {
       expect(scrollToEndSpy).toHaveBeenCalled();
     });
   });
+
+  describe("offset correction with startRenderingFromBottom", () => {
+    const renderChatList = (data: number[]) => {
+      const ref = createRef<FlashListRef<number>>();
+      const result = render(
+        <FlashList
+          ref={ref}
+          data={data}
+          keyExtractor={(item) => String(item)}
+          renderItem={({ item }) => <Text>{item}</Text>}
+          maintainVisibleContentPosition={{ startRenderingFromBottom: true }}
+        />
+      );
+      return { result, ref };
+    };
+
+    const getAdjustmentMargin = (root: ReturnType<typeof render>) => {
+      const collection = root.findAllWhere(
+        (node: any) =>
+          typeof node.props.style?.height === "number" &&
+          typeof node.props.style?.marginTop === "number" &&
+          node.props.style.height > 0
+      )[0];
+      return collection.props.style.marginTop;
+    };
+
+    it("keeps the visible item in place when prepending to a short list", () => {
+      const { measureItemLayout } = jest.requireMock(
+        "../recyclerview/utils/measureLayout"
+      ) as { measureItemLayout: jest.Mock };
+      measureItemLayout.mockImplementation(() => ({
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 100,
+      }));
+
+      const { result, ref } = renderChatList([0]);
+      result.act(() => jest.runAllTimers());
+
+      const initialAdjustmentMargin = getAdjustmentMargin(result);
+      const nativeScrollRef = ref.current?.getNativeScrollRef() as any;
+      const scrollToSpy = jest.fn();
+      nativeScrollRef.scrollTo = scrollToSpy;
+
+      result.act(() => {
+        result.setProps({ data: [-2, -1, 0] });
+        jest.runAllTimers();
+      });
+
+      expect(initialAdjustmentMargin).toBe(799);
+      expect(getAdjustmentMargin(result)).toBe(599);
+      expect(scrollToSpy).not.toHaveBeenCalled();
+    });
+  });
 });

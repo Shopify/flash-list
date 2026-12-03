@@ -57,6 +57,7 @@ export function useRecyclerViewController<T>(
   // Track the first visible item for maintaining scroll position
   const firstVisibleItemKey = useRef<string | undefined>(undefined);
   const firstVisibleItemLayout = useRef<RVLayout | undefined>(undefined);
+  const lastAdjustmentMargin = useRef(0);
 
   // Queue to store callbacks that should be executed after scroll offset updates
   const pendingScrollCallbacks = useRef<(() => void)[]>([]);
@@ -107,6 +108,8 @@ export function useRecyclerViewController<T>(
         firstVisibleItemLayout.current = {
           ...recyclerViewManager.getLayout(firstVisibleIndex),
         };
+        lastAdjustmentMargin.current =
+          recyclerViewManager.getAdjustmentMargin();
       }
     }
   }, [recyclerViewManager]);
@@ -167,11 +170,15 @@ export function useRecyclerViewController<T>(
           currentIndexOfFirstVisibleItem >= 0
         ) {
           // Calculate the difference in position and apply the offset
-          const diff = horizontal
+          const layoutDiff = horizontal
             ? recyclerViewManager.getLayout(currentIndexOfFirstVisibleItem).x -
               firstVisibleItemLayout.current!.x
             : recyclerViewManager.getLayout(currentIndexOfFirstVisibleItem).y -
               firstVisibleItemLayout.current!.y;
+          const adjustmentMarginDiff =
+            recyclerViewManager.getAdjustmentMargin() -
+            lastAdjustmentMargin.current;
+          const diff = layoutDiff + adjustmentMarginDiff;
           firstVisibleItemLayout.current = {
             ...recyclerViewManager.getLayout(currentIndexOfFirstVisibleItem),
           };
