@@ -57,7 +57,7 @@ const MyItem = ({ item }) => {
 };
 ```
 
-Then the `key` prop should be removed from both `MyItem` and `MyNestedComponent`. It isn't needed and react can alredy take care of updating the components.
+Then the `key` prop should be removed from both `MyItem` and `MyNestedComponent`. It isn't needed and react can already take care of updating the components.
 
 ```tsx
 const MyNestedComponent = ({ item }) => {
