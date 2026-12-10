@@ -5,6 +5,7 @@ import { render } from "@quilted/react-testing";
 
 import { FlashListRef } from "../FlashListRef";
 import { FlashList } from "..";
+import { ScrollAnchor } from "../recyclerview/components/ScrollAnchor";
 
 // Mock measureLayout to return fixed dimensions
 jest.mock("../recyclerview/utils/measureLayout", () => {
@@ -512,6 +513,15 @@ describe("RecyclerView", () => {
       jest.runAllTimers();
 
       expect(scrollToEndSpy).toHaveBeenCalled();
+    });
+  });
+  describe("Scroll anchor", () => {
+    it("passes collapsable={false} to the ScrollAnchor view in a horizontal list", () => {
+      const result = renderRecyclerView({ horizontal: true });
+
+      expect(result.find(ScrollAnchor)).toContainReactComponent(View, {
+        collapsable: false,
+      });
     });
   });
 });

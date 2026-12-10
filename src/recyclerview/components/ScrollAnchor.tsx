@@ -52,6 +52,7 @@ export function ScrollAnchor({
   const anchor = useMemo(() => {
     return (
       <CompatView
+        collapsable={false}
         style={{
           position: "absolute",
           height: 0,
