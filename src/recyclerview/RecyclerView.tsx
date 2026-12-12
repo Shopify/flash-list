@@ -17,6 +17,7 @@ import {
   I18nManager,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
 } from "react-native";
 
 import { FlashListRef } from "../FlashListRef";
@@ -53,6 +54,11 @@ import { StickyHeaders, StickyHeaderRef } from "./components/StickyHeaders";
 import { ScrollAnchor, ScrollAnchorRef } from "./components/ScrollAnchor";
 import { useRecyclerViewController } from "./hooks/useRecyclerViewController";
 import { RenderTimeTracker } from "./helpers/RenderTimeTracker";
+
+// Width of a classic desktop scrollbar in CSS pixels. Scrollbar widths vary
+// (about 12-17px across Windows/Linux browsers); a bit of slack keeps the
+// check simple without ever exceeding a real width change's magnitude.
+const WEB_CLASSIC_SCROLLBAR_WIDTH = 20;
 
 /**
  * Main RecyclerView component that handles list rendering, scrolling, and item recycling.
@@ -113,6 +119,8 @@ const RecyclerViewComponent = <T,>(
   const internalViewRef = useRef<CompatView>(null);
   const firstChildViewRef = useRef<CompatView>(null);
   const containerViewSizeRef = useRef<RVDimension | undefined>(undefined);
+  // Last window width handed to the layout manager for a vertical list.
+  const lastWindowWidthRef = useRef<number | undefined>(undefined);
   const pendingChildIds = useRef<Set<string>>(new Set()).current;
 
   // Track scroll position
@@ -172,6 +180,7 @@ const RecyclerViewComponent = <T,>(
         internalViewRef.current
       );
 
+      const prevOuterViewSize = containerViewSizeRef.current;
       containerViewSizeRef.current = outerViewSize;
 
       // firstChildViewLayout is already relative to the outer container,
@@ -180,10 +189,39 @@ const RecyclerViewComponent = <T,>(
         ? firstChildViewLayout.x
         : firstChildViewLayout.y;
 
+      // On web with classic (space-taking) scrollbars, a vertical list can
+      // loop forever: content grows tall enough to need a scrollbar, the
+      // scrollbar appears and shrinks the inner width, items re-wrap taller,
+      // the scrollbar is no longer needed and disappears, the width grows
+      // back, and the cycle repeats until React throws (#2562). When the
+      // outer container did not change and the inner width only grew by up
+      // to a classic scrollbar's width, keep the previous width instead.
+      // The list settles one scrollbar-width narrower, matching the
+      // behavior of `scrollbar-gutter: stable`.
+      let windowWidth = firstChildViewLayout.width;
+      if (
+        Platform.OS === "web" &&
+        !horizontal &&
+        lastWindowWidthRef.current !== undefined &&
+        prevOuterViewSize !== undefined &&
+        areDimensionsNotEqual(
+          prevOuterViewSize.width,
+          outerViewSize.width
+        ) === false &&
+        windowWidth > lastWindowWidthRef.current &&
+        windowWidth - lastWindowWidthRef.current <=
+          WEB_CLASSIC_SCROLLBAR_WIDTH
+      ) {
+        windowWidth = lastWindowWidthRef.current;
+      }
+      if (!horizontal) {
+        lastWindowWidthRef.current = windowWidth;
+      }
+
       // Update the RecyclerView manager with window dimensions
       recyclerViewManager.updateLayoutParams(
         {
-          width: horizontal ? outerViewSize.width : firstChildViewLayout.width,
+          width: horizontal ? outerViewSize.width : windowWidth,
           height: horizontal
             ? firstChildViewLayout.height
             : outerViewSize.height,
