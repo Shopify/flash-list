@@ -9,6 +9,8 @@ and adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 - Fix render window missing visible rows during flings when drawDistance is small (blank band at the top when scrolling forward, at the bottom when scrolling backward)
   - https://github.com/Shopify/flash-list/pull/2510
+- Fix Android horizontal lists with `maintainVisibleContentPosition` jumping back toward the first item when scrolling backward
+  - https://github.com/Shopify/flash-list/pull/2565
 
 - Introduce optional view offset param for initial scroll position
   - https://github.com/Shopify/flash-list/pull/1870
