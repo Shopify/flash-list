@@ -66,6 +66,13 @@ describe("AverageWindow", () => {
     averageWindow.addValue(20);
     expect(averageWindow.currentValue).toBe(15);
   });
+  it("replaces the initial value in a single-element window", () => {
+    const averageWindow = new AverageWindow(1, 10);
+    averageWindow.addValue(20);
+    expect(averageWindow.currentValue).toBe(20);
+    averageWindow.addValue(30);
+    expect(averageWindow.currentValue).toBe(30);
+  });
   it("increments next index correctly", () => {
     const size = 30;
     const averageWindow = new AverageWindow(size);
