@@ -112,19 +112,10 @@ export class RecyclerViewManager<T> {
     offset: number,
     velocity?: Velocity
   ): ConsecutiveNumbers | undefined {
-    if (this.layoutManager && !this._isDisposed) {
-      const engagedIndices = this.engagedIndicesTracker.updateScrollOffset(
-        offset - this.firstItemOffset,
-        velocity,
-        this.layoutManager
-      );
-
-      if (engagedIndices) {
-        this.updateRenderStack(engagedIndices);
-        return engagedIndices;
-      }
+    if (this._isDisposed) {
+      return undefined;
     }
-    return undefined;
+    return this.updateEngagedIndices(offset, velocity);
   }
 
   updateAverageRenderTime(time: number) {
@@ -302,8 +293,13 @@ export class RecyclerViewManager<T> {
   processDataUpdate() {
     if (this.hasLayout()) {
       this.modifyChildrenLayout([], this.propsRef.data?.length ?? 0);
-      if (this.hasRenderedProgressively && !this.recomputeEngagedIndices()) {
-        // recomputeEngagedIndices will update the render stack if there are any changes in the engaged indices.
+      // Data can change while the list is disposed but still mounted, e.g. inside a hidden <Activity>.
+      // Engaged indices have to be recomputed even then, otherwise they can point past the end of the new data.
+      if (
+        this.hasRenderedProgressively &&
+        !this.updateEngagedIndices(this.getAbsoluteLastScrollOffset())
+      ) {
+        // updateEngagedIndices will update the render stack if there are any changes in the engaged indices.
         // It's important to update render stack so that elements are assgined right keys incase items were deleted.
         this.updateRenderStack(this.engagedIndicesTracker.getEngagedIndices());
       }
@@ -356,6 +352,25 @@ export class RecyclerViewManager<T> {
       this.propsRef.keyExtractor?.(this.propsRef.data![index], index) ??
       index.toString()
     );
+  }
+
+  private updateEngagedIndices(
+    offset: number,
+    velocity?: Velocity
+  ): ConsecutiveNumbers | undefined {
+    if (this.layoutManager) {
+      const engagedIndices = this.engagedIndicesTracker.updateScrollOffset(
+        offset - this.firstItemOffset,
+        velocity,
+        this.layoutManager
+      );
+
+      if (engagedIndices) {
+        this.updateRenderStack(engagedIndices);
+        return engagedIndices;
+      }
+    }
+    return undefined;
   }
 
   private getLayoutManagerClass() {
