@@ -5,6 +5,7 @@ import { render } from "@quilted/react-testing";
 
 import { FlashListRef } from "../FlashListRef";
 import { FlashList } from "..";
+import { PlatformConfig } from "../native/config/PlatformHelper";
 
 // Mock measureLayout to return fixed dimensions
 jest.mock("../recyclerview/utils/measureLayout", () => {
@@ -514,4 +515,191 @@ describe("RecyclerView", () => {
       expect(scrollToEndSpy).toHaveBeenCalled();
     });
   });
+
+  describe.each([
+    ["with offset correction (iOS/Android)", true],
+    ["without offset correction (web)", false],
+  ])(
+    "maintainVisibleContentPosition when the ListHeaderComponent height changes %s",
+    (_name, supportsOffsetCorrection) => {
+      // measureFirstChildLayout reports where the first item starts, which
+      // is the header height in these tests.
+      const { measureFirstChildLayout, measureItemLayout } = jest.requireMock(
+        "../recyclerview/utils/measureLayout"
+      ) as { measureFirstChildLayout: jest.Mock; measureItemLayout: jest.Mock };
+      const originalSupportsOffsetCorrection =
+        PlatformConfig.supportsOffsetCorrection;
+
+      const setHeaderHeight = (height: number) => {
+        measureFirstChildLayout.mockImplementation(() => ({
+          x: 0,
+          y: height,
+          width: 399,
+          height: 899,
+        }));
+      };
+
+      beforeEach(() => {
+        PlatformConfig.supportsOffsetCorrection = supportsOffsetCorrection;
+        measureItemLayout.mockImplementation(() => ({
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+        }));
+      });
+
+      afterEach(() => {
+        PlatformConfig.supportsOffsetCorrection =
+          originalSupportsOffsetCorrection;
+        setHeaderHeight(0);
+      });
+
+      const scrollTo = (root: ReturnType<typeof render>, y: number) => {
+        const scrollable = root.findWhere((node: any) => node.props.onScroll);
+        if (!scrollable) throw new Error("Could not find scrollable component");
+
+        const onScroll: any = scrollable.prop("onScroll" as never);
+        root.act(() => {
+          onScroll({
+            nativeEvent: {
+              contentOffset: { x: 0, y },
+              contentSize: { width: 399, height: 2620 },
+              layoutMeasurement: { width: 399, height: 899 },
+            },
+          });
+        });
+      };
+
+      // The scroll anchor is an absolutely positioned view whose `top` moves
+      // by the amount the native list has to scroll.
+      const getAnchorTop = (root: ReturnType<typeof render>) => {
+        const anchor = root.findWhere(
+          (node: any) =>
+            node.props.style?.position === "absolute" &&
+            node.props.style?.height === 0
+        );
+        if (!anchor) throw new Error("Could not find scroll anchor");
+        return (anchor.prop("style" as never) as any).top as number;
+      };
+
+      const renderList = (
+        ref: React.Ref<FlashListRef<number>>,
+        data: number[],
+        showHeader: boolean
+      ) => (
+        <FlashList
+          ref={ref}
+          data={data}
+          keyExtractor={(item) => String(item)}
+          renderItem={({ item }) => <Text>{item}</Text>}
+          ListHeaderComponent={
+            showHeader ? <View style={{ height: 120 }} /> : undefined
+          }
+          maintainVisibleContentPosition={{}}
+        />
+      );
+
+      // Renders the list, scrolls to `scrollOffset`, applies the update and
+      // returns how far the list scrolled to compensate for it.
+      const measureCorrection = (args: {
+        scrollOffset: number;
+        headerBefore: boolean;
+        headerAfter: boolean;
+        prependCount?: number;
+      }) => {
+        const {
+          scrollOffset,
+          headerBefore,
+          headerAfter,
+          prependCount = 0,
+        } = args;
+        const ref = createRef<FlashListRef<number>>();
+        const data = Array.from({ length: 20 }, (_, i) => i + 100);
+        setHeaderHeight(headerBefore ? 120 : 0);
+        const result = render(renderList(ref, data, headerBefore));
+        scrollTo(result, scrollOffset);
+        jest.runAllTimers();
+
+        const scrollToSpy = jest.fn();
+        (ref.current?.getNativeScrollRef() as any).scrollTo = scrollToSpy;
+        const anchorTopBefore = getAnchorTop(result);
+
+        setHeaderHeight(headerAfter ? 120 : 0);
+        const newData = [
+          ...Array.from({ length: prependCount }, (_, i) => i),
+          ...data,
+        ];
+        result.setProps(renderList(ref, newData, headerAfter).props);
+        jest.runAllTimers();
+
+        if (supportsOffsetCorrection) {
+          return getAnchorTop(result) - anchorTopBefore;
+        }
+        const lastCall = scrollToSpy.mock.calls.at(-1);
+        return lastCall ? lastCall[0].y - scrollOffset : 0;
+      };
+
+      it("scrolls up by the header height when the header is removed", () => {
+        expect(
+          measureCorrection({
+            scrollOffset: 620,
+            headerBefore: true,
+            headerAfter: false,
+          })
+        ).toBe(-120);
+      });
+
+      it("scrolls down by the header height when the header appears", () => {
+        expect(
+          measureCorrection({
+            scrollOffset: 620,
+            headerBefore: false,
+            headerAfter: true,
+          })
+        ).toBe(120);
+      });
+
+      it("keeps rows in place when items are prepended and the header is removed", () => {
+        // 5 prepended items of 100px push the rows down by 500, removing the
+        // header moves them up by 120.
+        expect(
+          measureCorrection({
+            scrollOffset: 620,
+            headerBefore: true,
+            headerAfter: false,
+            prependCount: 5,
+          })
+        ).toBe(380);
+        expect(
+          measureCorrection({
+            scrollOffset: 0,
+            headerBefore: true,
+            headerAfter: false,
+            prependCount: 5,
+          })
+        ).toBe(380);
+      });
+
+      it("keeps a header that appears at the start of the list in view", () => {
+        expect(
+          measureCorrection({
+            scrollOffset: 0,
+            headerBefore: false,
+            headerAfter: true,
+          })
+        ).toBe(0);
+      });
+
+      it("does not scroll past the start of the list when the header shrinks", () => {
+        expect(
+          measureCorrection({
+            scrollOffset: 50,
+            headerBefore: true,
+            headerAfter: false,
+          })
+        ).toBe(-50);
+      });
+    }
+  );
 });

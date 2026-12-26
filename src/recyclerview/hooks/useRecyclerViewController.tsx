@@ -52,6 +52,7 @@ export function useRecyclerViewController<T>(
   const [_, setRenderId] = useState(0);
   const pauseOffsetCorrection = useRef(false);
   const lastDataLengthRef = useRef(recyclerViewManager.getDataLength());
+  const lastFirstItemOffsetRef = useRef(recyclerViewManager.firstItemOffset);
   const { setTimeout } = useUnmountAwareTimeout();
 
   // Track the first visible item for maintaining scroll position
@@ -175,30 +176,55 @@ export function useRecyclerViewController<T>(
           firstVisibleItemLayout.current = {
             ...recyclerViewManager.getLayout(currentIndexOfFirstVisibleItem),
           };
+
+          // Layouts are relative to the first item, so `diff` misses a change
+          // of the header size although it moves every item. In horizontal
+          // RTL lists firstItemOffset also changes with the content width,
+          // so it's left out there.
+          const lastFirstItemOffset =
+            horizontal && I18nManager.isRTL
+              ? recyclerViewManager.firstItemOffset
+              : lastFirstItemOffsetRef.current;
+          const lastScrollOffset =
+            recyclerViewManager.getLastScrollOffset() + lastFirstItemOffset;
+          const firstItemOffsetDiff =
+            recyclerViewManager.firstItemOffset - lastFirstItemOffset;
+          let correction = diff;
+          if (firstItemOffsetDiff < 0) {
+            // Don't scroll past the start of the list when the header shrinks
+            correction = Math.max(
+              diff + firstItemOffsetDiff,
+              Math.min(diff, -lastScrollOffset)
+            );
+          } else if (lastScrollOffset > 0) {
+            // A header that grows while the list is at its start stays in view
+            correction = diff + firstItemOffsetDiff;
+          }
+
           if (
-            diff !== 0 &&
+            correction !== 0 &&
             !pauseOffsetCorrection.current &&
             !recyclerViewManager.animationOptimizationsEnabled
           ) {
             // console.log("diff", diff, firstVisibleItemKey.current);
             if (PlatformConfig.supportsOffsetCorrection) {
               // console.log("scrollBy", diff);
-              scrollAnchorRef.current?.scrollBy(diff);
+              scrollAnchorRef.current?.scrollBy(correction);
             } else {
               const scrollToParams = horizontal
                 ? {
-                    x: recyclerViewManager.getAbsoluteLastScrollOffset() + diff,
+                    x: lastScrollOffset + correction,
                     animated: false,
                   }
                 : {
-                    y: recyclerViewManager.getAbsoluteLastScrollOffset() + diff,
+                    y: lastScrollOffset + correction,
                     animated: false,
                   };
               scrollViewRef.current?.scrollTo(scrollToParams);
             }
             if (hasDataChanged) {
               updateScrollOffsetWithCallback(
-                recyclerViewManager.getAbsoluteLastScrollOffset() + diff,
+                lastScrollOffset + correction,
                 () => {}
               );
               recyclerViewManager.ignoreScrollEvents = true;
@@ -213,6 +239,7 @@ export function useRecyclerViewController<T>(
       computeFirstVisibleIndexForOffsetCorrection();
     }
     lastDataLengthRef.current = recyclerViewManager.getDataLength();
+    lastFirstItemOffsetRef.current = recyclerViewManager.firstItemOffset;
   }, [
     recyclerViewManager,
     scrollAnchorRef,
