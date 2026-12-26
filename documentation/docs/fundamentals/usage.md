@@ -181,22 +181,12 @@ ListHeaderComponentStyle?: StyleProp<ViewStyle>;
 ### `contentContainerStyle`
 
 ```tsx
-contentContainerStyle?: ContentStyle;
-
-export type ContentStyle = Pick<
-  ViewStyle,
-  | "backgroundColor"
-  | "paddingTop"
-  | "paddingLeft"
-  | "paddingRight"
-  | "paddingBottom"
-  | "padding"
-  | "paddingVertical"
-  | "paddingHorizontal"
->;
+contentContainerStyle?: StyleProp<ViewStyle>;
 ```
 
 You can use `contentContainerStyle` to apply padding that will be applied to the whole content itself. For example, you can apply this padding, so that all of your items have leading and trailing space.
+
+In v2 the prop comes from `ScrollViewProps`, so the full `ViewStyle` is supported, not only padding and `backgroundColor`. v1 narrowed the type to those properties; v2 does not.
 
 ### `drawDistance`
 
@@ -1012,3 +1002,4 @@ There are also `FlatList` props that would bring no value if ported to `FlashLis
 - [`windowSize`](https://reactnative.dev/docs/virtualizedlist#windowsize)
 
 We don't currently plan to implement these props.
+
