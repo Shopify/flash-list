@@ -53,6 +53,7 @@ import { StickyHeaders, StickyHeaderRef } from "./components/StickyHeaders";
 import { ScrollAnchor, ScrollAnchorRef } from "./components/ScrollAnchor";
 import { useRecyclerViewController } from "./hooks/useRecyclerViewController";
 import { RenderTimeTracker } from "./helpers/RenderTimeTracker";
+import { LayoutPassGuard } from "./helpers/LayoutPassGuard";
 
 /**
  * Main RecyclerView component that handles list rendering, scrolling, and item recycling.
@@ -92,6 +93,7 @@ const RecyclerViewComponent = <T,>(
   } = props;
 
   const [renderTimeTracker] = useState(() => new RenderTimeTracker());
+  const [layoutPassGuard] = useState(() => new LayoutPassGuard());
 
   renderTimeTracker.startTracking();
 
@@ -227,7 +229,9 @@ const RecyclerViewComponent = <T,>(
       return { index, dimensions: layout };
     });
 
+    layoutPassGuard.countPass(recyclerViewManager.getRenderStack().size, data);
     const hasExceededMaxRendersWithoutCommit =
+      !layoutPassGuard.canMeasureAgain() ||
       renderTimeTracker.hasExceededMaxRendersWithoutCommit();
 
     if (hasExceededMaxRendersWithoutCommit) {
@@ -240,7 +244,7 @@ const RecyclerViewComponent = <T,>(
     ) {
       // Trigger re-render if layout modifications were made
       setRenderId((prev) => prev + 1);
-    } else {
+    } else if (layoutPassGuard.canCommit()) {
       viewHolderCollectionRef.current?.commitLayout();
       applyOffsetCorrection();
     }
@@ -334,7 +338,10 @@ const RecyclerViewComponent = <T,>(
   const recyclerViewContext: RecyclerViewContext<T> = useMemo(() => {
     return {
       layout: () => {
-        setLayoutTreeId((prev) => prev + 1);
+        // Called when the container size changes, which can also flip forever.
+        if (layoutPassGuard.canMeasureAgain()) {
+          setLayoutTreeId((prev) => prev + 1);
+        }
       },
       getRef: () => {
         if (recyclerViewManager.isDisposed) {
@@ -367,6 +374,7 @@ const RecyclerViewComponent = <T,>(
     pendingChildIds,
     recyclerViewManager.isDisposed,
     setLayoutTreeId,
+    layoutPassGuard,
   ]);
 
   /**
