@@ -52,6 +52,8 @@ export interface ViewHolderProps<TItem> {
   hidden: boolean;
   /** Whether the list is inverted */
   inverted?: FlashListProps<TItem>["inverted"];
+  /** Width the rows are laid out in, for vertical lists */
+  containerWidth?: number;
 }
 
 /**
@@ -76,6 +78,7 @@ const ViewHolderInternal = <TItem,>(props: ViewHolderProps<TItem>) => {
     horizontal,
     hidden,
     inverted,
+    containerWidth,
   } = props;
 
   useLayoutEffect(() => {
@@ -113,16 +116,36 @@ const ViewHolderInternal = <TItem,>(props: ViewHolderProps<TItem>) => {
     ? getInvertedTransformStyle(horizontal)
     : undefined;
 
+  // Vertical lists: let native layout size the rows, so they follow the list's
+  // width in the same frame instead of after the next measurement.
+  // A custom CellRendererComponent keeps pixels, as it may read style.width.
+  let left: number | `${number}%` = layout.x;
+  let right: number | undefined;
+  let width: number | `${number}%` | undefined = layout.enforcedWidth
+    ? layout.width
+    : undefined;
+  const stretchesNatively = !horizontal && !CellRendererComponent;
+  if (stretchesNatively && containerWidth && layout.enforcedWidth) {
+    if (layout.x === 0 && Math.abs(layout.width - containerWidth) < 0.5) {
+      width = undefined;
+      right = 0;
+    } else {
+      left = `${(layout.x / containerWidth) * 100}%`;
+      width = `${(layout.width / containerWidth) * 100}%`;
+    }
+  }
+
   const style = {
     flexDirection: horizontal ? "row" : "column",
     position: target === "StickyHeader" ? "relative" : "absolute",
-    width: layout.enforcedWidth ? layout.width : undefined,
+    width,
     height: layout.enforcedHeight ? layout.height : undefined,
     minHeight: layout.minHeight,
     minWidth: layout.minWidth,
     maxHeight: layout.maxHeight,
     maxWidth: layout.maxWidth,
-    left: layout.x,
+    left,
+    right,
     top: layout.y,
     opacity: hidden ? 0 : 1,
     ...invertedTransformStyle,
@@ -167,7 +190,8 @@ export const ViewHolder = React.memo(
       prevProps.trailingItem === nextProps.trailingItem &&
       prevProps.horizontal === nextProps.horizontal &&
       prevProps.hidden === nextProps.hidden &&
-      prevProps.inverted === nextProps.inverted
+      prevProps.inverted === nextProps.inverted &&
+      prevProps.containerWidth === nextProps.containerWidth
     );
   }
 );
