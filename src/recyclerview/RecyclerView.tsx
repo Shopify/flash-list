@@ -115,7 +115,16 @@ const RecyclerViewComponent = <T,>(
   const internalViewRef = useRef<CompatView>(null);
   const firstChildViewRef = useRef<CompatView>(null);
   const containerViewSizeRef = useRef<RVDimension | undefined>(undefined);
+  const latchedSizeRef = useRef<
+    { outerWidth: number; contentWidth: number } | undefined
+  >(undefined);
   const pendingChildIds = useRef<Set<string>>(new Set()).current;
+
+  // Waits for a microtask, which runs only once React has finished the chain
+  const releaseLatchedSize = useCallback(async () => {
+    await Promise.resolve();
+    latchedSizeRef.current = undefined;
+  }, []);
 
   // Track scroll position
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -174,6 +183,22 @@ const RecyclerViewComponent = <T,>(
         internalViewRef.current
       );
 
+      // Lay out with one width per synchronous chain. A width that changes
+      // again arrives through onLayout, after React has finished the chain.
+      let contentWidth = firstChildViewLayout.width;
+      if (!horizontal) {
+        const latched = latchedSizeRef.current;
+        if (latched) {
+          outerViewSize.width = latched.outerWidth;
+          contentWidth = latched.contentWidth;
+        } else if (contentWidth > 0) {
+          latchedSizeRef.current = {
+            outerWidth: outerViewSize.width,
+            contentWidth,
+          };
+          releaseLatchedSize();
+        }
+      }
       containerViewSizeRef.current = outerViewSize;
 
       // firstChildViewLayout is already relative to the outer container,
@@ -185,7 +210,7 @@ const RecyclerViewComponent = <T,>(
       // Update the RecyclerView manager with window dimensions
       recyclerViewManager.updateLayoutParams(
         {
-          width: horizontal ? outerViewSize.width : firstChildViewLayout.width,
+          width: horizontal ? outerViewSize.width : contentWidth,
           height: horizontal
             ? firstChildViewLayout.height
             : outerViewSize.height,

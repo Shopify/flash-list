@@ -4,6 +4,7 @@ import "@quilted/react-testing/matchers";
 import { render } from "@quilted/react-testing";
 
 import { FlashList } from "..";
+import { RecyclerViewManager } from "../recyclerview/RecyclerViewManager";
 import {
   measureFirstChildLayout,
   measureItemLayout,
@@ -32,6 +33,7 @@ const list = (props: object = {}, data = DATA) => (
 
 describe("RecyclerView layout loops", () => {
   let warn: jest.SpyInstance;
+  let modify: jest.SpyInstance | undefined;
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -53,7 +55,10 @@ describe("RecyclerView layout loops", () => {
     }));
   });
 
-  afterEach(() => warn.mockRestore());
+  afterEach(() => {
+    warn.mockRestore();
+    modify?.mockRestore();
+  });
 
   it.each([
     ["a linear list", {}, 100],
@@ -70,6 +75,37 @@ describe("RecyclerView layout loops", () => {
     const result = render(list(props));
 
     expect(result.findAll(Text).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["a linear list", {}],
+    ["a grid", { numColumns: 4 }],
+    ["a masonry list", { masonry: true, numColumns: 3 }],
+    ["sticky headers", { stickyHeaderIndices: [0, 10] }],
+  ])("takes one width per chain, so no loop starts in %s", (_, props) => {
+    widthKeepsChanging = true;
+
+    render(list(props));
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("stops a layout that reports a change on every pass", () => {
+    const original = RecyclerViewManager.prototype.modifyChildrenLayout;
+    modify = jest
+      .spyOn(RecyclerViewManager.prototype, "modifyChildrenLayout")
+      .mockImplementation(function (
+        this: RecyclerViewManager<unknown>,
+        ...args
+      ) {
+        original.apply(this, args);
+        return true;
+      });
+
+    const result = render(list());
+
+    expect(result.findAll(Text).length).toBeGreaterThan(0);
+    expect(warn).toHaveBeenCalled();
   });
 
   it("does not cut short rows that need many passes to draw", () => {
