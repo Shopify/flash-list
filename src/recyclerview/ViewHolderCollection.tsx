@@ -206,6 +206,7 @@ export const ViewHolderCollection = <TItem,>(
                 hideStickyHeaderRelatedCell && currentStickyIndex === index
               }
               inverted={inverted}
+              containerWidth={containerLayout.width}
             />
           );
         })}
